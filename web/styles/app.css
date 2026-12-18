@@ -9,7 +9,8 @@ body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
-body:not(.ready) #app { visibility: hidden; }
+body:not(.ready) #app, body:not(.ready) #window-chrome { visibility: hidden; }
+body { display: flex; flex-direction: column; }
 button { font: inherit; color: inherit; }
 kbd {
   font-family: var(--font-ui);
@@ -34,7 +35,7 @@ svg { display: block; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 
 /* ---------- impaginazione ---------- */
-#app { display: flex; height: 100vh; }
+#app { display: flex; flex: 1; min-height: 0; }
 #sidebar {
   flex: none;
   width: 260px;
@@ -62,15 +63,21 @@ body.sidebar-hidden #sidebar, body.sidebar-hidden #sidebar-grip { display: none;
   overflow-y: auto;
 }
 
-/* ---------- schede ---------- */
-#tabbar {
-  flex: none;
-  display: flex;
-  align-items: stretch;
-  height: 36px;
-  background: var(--chrome-bg);
-  border-bottom: 1px solid var(--chrome-border);
-}
+/* ---------- compact title strip and menus ---------- */
+#window-chrome { flex: none; min-width: 0; background: var(--chrome-bg); user-select: none; }
+#title-strip { display: flex; align-items: stretch; min-width: 0; height: 38px; border-bottom: 1px solid var(--chrome-border); }
+#tabbar { display: flex; min-width: 0; flex: 0 1 auto; align-items: stretch; padding: 4px 0 0 5px; }
+#window-drag { flex: 1 0 40px; cursor: default; touch-action: none; }
+#window-controls { flex: none; display: flex; align-items: stretch; }
+.window-action { width: 44px; padding: 0; border: none; background: transparent; display: grid; place-items: center; }
+.window-action svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1; }
+.window-action:hover { background: var(--hover); }
+.window-action.close:hover { color: white; background: #c42b1c; }
+#menubar { display: flex; align-items: center; gap: 1px; min-height: 27px; overflow: auto; scrollbar-width: none; padding: 0 4px; border-bottom: 1px solid var(--chrome-border); }
+.menu-button { white-space: nowrap; flex: none; border: none; background: transparent; padding: 4px 9px; border-radius: 3px; }
+.menu-button:hover, .menu-button.open { background: var(--hover); }
+body.fullscreen #window-chrome { display: none; }
+/* ---------- tabs ---------- */
 .tabs { display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; min-width: 0; flex: 0 1 auto; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab {
@@ -82,13 +89,15 @@ body.sidebar-hidden #sidebar, body.sidebar-hidden #sidebar-grip { display: none;
   min-width: 90px;
   padding: 0 4px 0 12px;
   color: var(--text-soft);
-  border-right: 1px solid var(--chrome-border);
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
   cursor: default;
   user-select: none;
 }
 .tab:hover { background: var(--hover); color: var(--text); }
-.tab.active { background: var(--bg); color: var(--text); }
-.tab.active::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--accent); }
+.tab.active { background: var(--bg); color: var(--text); border-color: var(--chrome-border); }
+.tab.active::after { content: ""; position: absolute; left: 8px; right: 8px; top: 0; height: 2px; background: var(--accent); border-radius: 2px; }
 .tab.active { margin-bottom: -1px; }
 .tab.drop { box-shadow: inset 2px 0 0 var(--accent); }
 .tab-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

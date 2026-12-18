@@ -3,16 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MDFlash</title>
+  <title>Noty</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="app.css">
 </head>
 <body class="no-docs">
+  <header id="window-chrome">
+    <div id="title-strip">
+      <div id="tabbar"></div>
+      <div id="window-drag" aria-label="Drag window" title="Drag window"></div>
+      <div id="window-controls"></div>
+    </div>
+    <nav id="menubar" role="menubar" aria-label="Application menu"></nav>
+  </header>
   <div id="app">
     <aside id="sidebar" aria-label="Barra laterale"></aside>
     <div id="sidebar-grip" role="separator" aria-orientation="vertical" title="Trascina per ridimensionare (doppio clic: larghezza iniziale)"></div>
     <main id="main">
-      <div id="tabbar"></div>
       <div id="findbar" hidden role="search"></div>
       <div id="docs">
         <div id="empty-state"></div>

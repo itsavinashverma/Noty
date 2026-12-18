@@ -38,7 +38,7 @@ export function toast(msg, kind = "") {
 
 export async function confirmBox(text, detail, buttons, opts = {}) {
   const r = await host.call("confirm", {
-    title: "MDFlash", text, detail: detail || "", buttons,
+    title: "Noty", text, detail: detail || "", buttons,
     icon: opts.icon || "warning", defaultIndex: opts.defaultIndex || 0,
     cancelIndex: opts.cancelIndex ?? buttons.length - 1,
   });
@@ -65,7 +65,10 @@ function scheduleDirtyCheck(doc) {
       doc.lastDirty = d;
       emit("dirty", doc);
     }
-    if (d) { scheduleRecovery(); scheduleAutosave(); }
+    dirtyChecks.delete(doc.id);
+    if (doc.refreshDraftTitle()) { emit("tabs"); if (doc === app.active) updateTitle(); }
+    saveSession();
+    if (d) scheduleAutosave();
   }, 120));
 }
 
@@ -78,34 +81,59 @@ async function addDoc(doc, { activate = true, mode } = {}) {
   app.docs.push(doc);
   document.getElementById("docs").append(doc.el);
   if (mode) doc.mode = mode;
-  await doc.mount(docOpts);
+  doc.prepare(docOpts);
   emit("tabs");
-  if (activate) activate_(doc);
+  if (activate) await activate_(doc);
   saveSession();
   return doc;
 }
 
-function activate_(doc) {
+let trimTimer;
+function scheduleTrim() {
+  clearTimeout(trimTimer);
+  trimTimer = setTimeout(async () => {
+    // Retain the active and the most recently visited inactive editor.
+    const idle = app.docs.filter((d) => d !== app.active && d.editor)
+      .sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
+    for (const d of idle.slice(1)) {
+      if (d !== app.active) try { await d.suspend(); } catch (e) { console.error(e); }
+    }
+  }, 30_000);
+}
+async function activate_(doc) {
+  if (!doc || doc.disposed) return;
   if (app.active && app.active !== doc) {
     app.active.scrollTop = app.active.scroller.scrollTop;
     app.active.el.classList.remove("active");
   }
   app.active = doc;
+  doc.lastUsed = Date.now();
   doc.el.classList.add("active");
-  requestAnimationFrame(() => {
-    if (doc.scrollTop) doc.scroller.scrollTop = doc.scrollTop;
-    doc.editor && doc.editor.focus();
-  });
   document.body.classList.toggle("no-docs", false);
   emit("active", doc);
   updateTitle();
   saveSession();
+  try {
+    if (!(await doc.ensureMounted())) return;
+  } catch (err) {
+    toast("Unable to initialize the editor; your text is still retained.", "error");
+    console.error(err);
+    return;
+  }
+  if (app.active !== doc || doc.disposed) return;
+  requestAnimationFrame(() => {
+    if (app.active !== doc) return;
+    doc.scroller.scrollTop = doc.scrollTop;
+    doc.editor?.focus();
+  });
+  emit("active", doc);
+  scheduleTrim();
 }
 export const activate = activate_;
 
 export function updateTitle() {
   const d = app.active;
-  const title = d ? `${d.isDirty() ? "● " : ""}${d.title} - MDFlash` : "MDFlash";
+  const title = d ? `${d.isDirty() ? "● " : ""}${d.title} - Noty` : "Noty";
   host.call("setTitle", { title });
 }
 on("dirty", (d) => { if (d === app.active) updateTitle(); });
@@ -114,7 +142,7 @@ export async function newDoc(text = "", opts = {}) {
   // un documento con contenuto (guida, importazione) prende il posto di quello vuoto e intatto
   const blank = text && app.active && !app.active.path && !app.active.isDirty() && !app.active.fullText().trim() ? app.active : null;
   const doc = await addDoc(new Doc({ text, title: opts.title }), opts);
-  if (blank) closeDoc(blank, { force: true });
+  if (blank && !app.restoring) await closeDoc(blank, { force: true });
   return doc;
 }
 
@@ -124,7 +152,7 @@ export const isMarkdownPath = (p) => MD_EXT.has(extname(p));
 export async function openPath(path, { activate = true, reveal } = {}) {
   const existing = findDoc(path);
   if (existing) {
-    if (activate) activate_(existing);
+    if (activate) await activate_(existing);
     if (reveal) revealIn(existing, reveal);
     return existing;
   }
@@ -140,14 +168,15 @@ export async function openPath(path, { activate = true, reveal } = {}) {
   const big = r.text.length > 1500000;
   await addDoc(doc, { activate, mode: big ? "source" : undefined });
   if (big) toast(t("File molto grande: aperto in modalità sorgente"));
-  if (blank) closeDoc(blank, { force: true });
+  if (blank && !app.restoring) await closeDoc(blank, { force: true });
   addRecent(path);
   if (reveal) revealIn(doc, reveal);
   return doc;
 }
 
 function revealIn(doc, reveal) {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (!(await doc.ensureMounted())) return;
     if (reveal.line && doc.mode === "source" && doc.editor.revealLine) doc.editor.revealLine(reveal.line);
     else if (reveal.text) doc.editor.revealText(reveal.text);
   }, 60);
@@ -161,7 +190,7 @@ export async function openPaths(paths) {
     if (!st.exists) { toast(t("File non trovato: {0}", p), "error"); continue; }
     last = (await openPath(p, { activate: false })) || last;
   }
-  if (last) activate_(last);
+  if (last) await activate_(last);
 }
 
 export async function openDialog() {
@@ -184,7 +213,7 @@ export async function openDialog() {
 export async function closeDoc(doc = app.active, { force = false } = {}) {
   if (!doc) return true;
   if (!force && doc.isDirty()) {
-    activate_(doc);
+    await activate_(doc);
     const i = await confirmBox(t("Salvare le modifiche a \"{0}\"?", doc.title),
       t("Se non le salvi andranno perse."), [t("Salva"), t("Non salvare"), t("Annulla")]);
     if (i === 2) return false;
@@ -193,11 +222,13 @@ export async function closeDoc(doc = app.active, { force = false } = {}) {
   const idx = app.docs.indexOf(doc);
   if (doc.path) app.closedTabs.push(doc.path);
   app.docs.splice(idx, 1);
+  clearTimeout(dirtyChecks.get(doc.id));
+  dirtyChecks.delete(doc.id);
   doc.destroy();
   if (app.active === doc) {
     app.active = null;
     const next = app.docs[Math.min(idx, app.docs.length - 1)];
-    if (next) activate_(next);
+    if (next) await activate_(next);
     else {
       document.body.classList.add("no-docs");
       emit("active", null);
@@ -377,7 +408,9 @@ async function relocateImages(doc, newPath) {
     let finalAbs = abs;
     if (abs.replace(/\\/g, "/").toLowerCase().startsWith(tmpDir.toLowerCase())) {
       const dest = await uniquePath(targetDir, basename(abs));
-      const r = await host.call("rename", { path: abs, dest });
+      // Keep the previous recovery image valid until the document save succeeds.
+      // Copy instead of moving it out of the unsaved session.
+      const r = await host.call("copy", { path: abs, dest });
       if (!r.error) finalAbs = dest;
     }
     const newSrc = relativePath(newDir, finalAbs).split("/").map((s) => (s === ".." ? s : encodeURI(s))).join("/");
@@ -484,51 +517,110 @@ export async function openFolder(path) {
  * Le schede aperte si ripresentano al riavvio; il testo non salvato (anche dei
  * documenti senza nome) viene copiato ogni pochi secondi, così un blocco o
  * uno spegnimento improvviso non lo fanno perdere. */
-const SESSION_KEY = "mdflash.session.v2";
+const SESSION_KEY = "mdflash.session.v2"; // legacy browser snapshot
+let sessionTimer, sessionMaxTimer, lastSession = "";
+let sessionWrites = Promise.resolve(true);
+let sessionReadFailed = false;
 
-export const saveSession = debounce(() => {
-  if (app.info.secondary) return; // le finestre aggiuntive non toccano la sessione principale
+function snapshotSession() {
   const tabs = app.docs.map((d) => {
-    const t = { path: d.path, mode: d.mode, title: d.customTitle };
-    if (d.isDirty() || !d.path) {
-      const text = d.fullText();
-      if (text.length < 2_000_000 && (d.path || text.trim())) { t.text = text; t.dirty = d.isDirty(); }
-    }
+    const dirty = d.isDirty();
+    const t = { path: d.path, mode: d.mode, title: d.customTitle, dirty,
+      mtime: d.mtime, encoding: d.encoding, bom: d.bom, eol: d.eol,
+      scrollTop: d === app.active ? d.scroller.scrollTop : d.scrollTop };
+    // An empty draft is still an open tab and must be restored.
+    if (dirty || !d.path) t.text = d.fullText();
     return t;
-  }).filter((t) => t.path || t.text);
-  saveJSON(SESSION_KEY, { tabs, active: app.docs.indexOf(app.active), folder: app.folder, time: Date.now() });
-}, 800);
+  });
+  return { tabs, active: app.docs.indexOf(app.active), folder: app.folder };
+}
 
-const scheduleRecovery = debounce(() => saveSession.flush(), 3000);
+export function saveSession() {
+  if (app.info.secondary || app.restoring || app.quitting) return;
+  clearTimeout(sessionTimer);
+  sessionTimer = setTimeout(() => saveSession.flush(), 800);
+  // Continuous typing must not postpone crash recovery indefinitely.
+  if (!sessionMaxTimer) sessionMaxTimer = setTimeout(() => saveSession.flush(), 3000);
+}
+saveSession.cancel = () => { clearTimeout(sessionTimer); clearTimeout(sessionMaxTimer); sessionMaxTimer = null; };
+saveSession.flush = async () => {
+  saveSession.cancel();
+  if (app.info.secondary) return true;
+  if (app.restoring || sessionReadFailed) return false;
+  let serialized;
+  try { serialized = JSON.stringify(snapshotSession()); }
+  catch (e) { toast("Could not capture the open notes.", "error"); return false; }
+  const write = async () => {
+    if (serialized === lastSession) return true;
+    try {
+      const r = await host.call("saveSession", { text: serialized });
+      if (!r.ok) throw Error(r.error || "Session write failed");
+      lastSession = serialized;
+      return true;
+    } catch (e) {
+      toast("Could not store your drafts: " + e.message, "error");
+      return false;
+    }
+  };
+  sessionWrites = sessionWrites.then(write, write);
+  return sessionWrites;
+};
 
 export async function restoreSession() {
   if (app.info.secondary) return false;
-  const s = loadJSON(SESSION_KEY, null);
-  if (!s || !s.tabs) return false;
+  let s;
+  try {
+    const r = await host.call("loadSession");
+    if (r.error) throw Error(r.error);
+    s = r.text != null ? JSON.parse(r.text) : loadJSON(SESSION_KEY, null);
+    if (s != null && !Array.isArray(s.tabs)) throw Error("Invalid session");
+  } catch (e) {
+    sessionReadFailed = true;
+    toast("Session could not be read; it will not be overwritten. " + e.message, "error");
+    return false;
+  }
+  if (!s) return false;
   const restore = getPrefs().restoreSession;
+  const restored = [];
   let recovered = 0;
-  for (const t of s.tabs) {
-    if (!restore && !t.dirty && !(t.text && !t.path)) continue;
-    if (t.path) {
-      const doc = await openPath(t.path, { activate: false });
-      if (doc && t.text && t.dirty && t.text !== doc.fullText()) {
-        await doc.replaceAll(t.text);
-        doc.forcedDirty = true;
-        doc.lastDirty = true;
-        emit("dirty", doc);
+  app.restoring = true;
+  try {
+    for (const t of s.tabs) {
+      let doc = null;
+      if (t.path && (restore || t.dirty)) {
+        doc = await openPath(t.path, { activate: false });
+        if (t.dirty && typeof t.text === "string") {
+          // If the saved file is missing or has changed since recovery, retain
+          // the draft separately instead of overwriting the external version.
+          if (!doc || (t.mtime && Math.abs(t.mtime - doc.mtime) >= 2 && t.text !== doc.fullText())) {
+            doc = await addDoc(new Doc({ text: t.text, title: basename(t.path), encoding: t.encoding, bom: t.bom, eol: t.eol }), { activate: false, mode: t.mode });
+          } else if (t.text !== doc.fullText()) await doc.replaceAll(t.text);
+          doc.forcedDirty = true;
+          recovered++;
+        }
+      } else if (!t.path && typeof t.text === "string") {
+        doc = await addDoc(new Doc({ text: t.text, title: t.title, encoding: t.encoding, bom: t.bom, eol: t.eol }), { activate: false, mode: t.mode });
+        doc.forcedDirty = !!t.dirty || !!t.text.trim();
         recovered++;
       }
-      if (doc && t.mode === "source" && doc.mode !== "source") await doc.setMode("source");
-    } else if (t.text) {
-      const doc = await newDoc(t.text, { activate: false, title: t.title });
-      if (t.dirty !== false) { doc.forcedDirty = true; doc.lastDirty = true; emit("dirty", doc); }
-      recovered++;
+      if (doc) {
+        if (t.mode === "source") doc.mode = "source";
+        doc.lastDirty = doc.isDirty();
+        doc.scrollTop = Number(t.scrollTop) || 0;
+      }
+      restored.push(doc);
     }
-  }
-  if (restore && s.folder) openFolder(s.folder);
-  const act = app.docs[s.active] || app.docs[app.docs.length - 1];
-  if (act) activate_(act);
-  if (recovered) toast(recovered === 1 ? t("Recuperato 1 documento non salvato") : t("Recuperati {0} documenti non salvati", recovered));
+    if (restore && s.folder) await openFolder(s.folder);
+    const act = restored[s.active] || app.docs[app.docs.length - 1];
+    if (act) await activate_(act);
+    if (recovered) toast(recovered === 1 ? t("Recuperato 1 documento non salvato") : t("Recuperati {0} documenti non salvati", recovered));
+  } catch (e) {
+    // Do not replace the last good session with a partially restored one.
+    sessionReadFailed = true;
+    toast("Session recovery was incomplete; original recovery file preserved.", "error");
+    console.error(e);
+  } finally { app.restoring = false; }
+  if (!sessionReadFailed) saveSession();
   return app.docs.length > 0;
 }
 
@@ -573,25 +665,42 @@ export async function checkExternalChanges() {
 
 /* ---------- chiusura dell'applicazione ---------- */
 export async function requestQuit() {
-  const dirty = app.docs.filter((d) => d.isDirty());
-  if (dirty.length > 1) {
-    const i = await confirmBox(t("Ci sono {0} documenti con modifiche non salvate.", dirty.length),
-      dirty.map((d) => "• " + d.title).join("\n"), [t("Salva tutto"), t("Esci senza salvare"), t("Annulla")]);
-    if (i === 2) return host.call("closeCanceled");
-    if (i === 0 && !(await saveAll())) return host.call("closeCanceled");
-  } else if (dirty.length === 1) {
-    const d = dirty[0];
-    activate_(d);
-    const i = await confirmBox(t("Salvare le modifiche a \"{0}\"?", d.title), t("Se non le salvi andranno perse."), [t("Salva"), t("Non salvare"), t("Annulla")]);
-    if (i === 2) return host.call("closeCanceled");
-    if (i === 0 && !(await saveDoc(d))) return host.call("closeCanceled");
+  if (app.quitting) return;
+  if (app.info.secondary) {
+    const dirty = app.docs.filter((d) => d.isDirty());
+    if (dirty.length > 1) {
+      const i = await confirmBox(t("Ci sono {0} documenti con modifiche non salvate.", dirty.length),
+        dirty.map((d) => "• " + d.title).join("\n"), [t("Salva tutto"), t("Esci senza salvare"), t("Annulla")]);
+      if (i === 2) return host.call("closeCanceled");
+      if (i === 0 && !(await saveAll())) return host.call("closeCanceled");
+    } else if (dirty.length === 1) {
+      const d = dirty[0];
+      await activate_(d);
+      const i = await confirmBox(t("Salvare le modifiche a \"{0}\"?", d.title), t("Se non le salvi andranno perse."), [t("Salva"), t("Non salvare"), t("Annulla")]);
+      if (i === 2) return host.call("closeCanceled");
+      if (i === 0 && !(await saveDoc(d))) return host.call("closeCanceled");
+    }
+    await host.call("quit");
+    return;
   }
-  // Uscita volontaria: i testi scartati non vanno "recuperati" al riavvio
-  for (const d of app.docs) if (d.isDirty()) { d.markClean(); }
+  app.quitting = true;
+  document.body.inert = true;
+  scheduleAutosave.cancel();
   saveSession.cancel();
-  const tabs = app.docs.filter((d) => d.path).map((d) => ({ path: d.path, mode: d.mode }));
-  if (!app.info.secondary) saveJSON(SESSION_KEY, { tabs, active: Math.max(0, app.docs.filter((d) => d.path).indexOf(app.active)), folder: app.folder, time: Date.now() });
-  host.call("quit");
+  try {
+    // Wait for the atomic disk snapshot before allowing the native window to close.
+    if (!(await saveSession.flush())) {
+      document.body.inert = false;
+      toast("Noty could not preserve this session. Save your notes manually before closing.", "error");
+      if (!app.docs.some((d) => d.isDirty() || (!d.path && d.fullText().trim()))) {
+        const choice = await confirmBox("Session recovery unavailable", "Close without changing the existing recovery file? Open tab positions may be lost.", ["Close", "Cancel"], { defaultIndex: 1 });
+        if (choice === 0) { await host.call("quit"); return; }
+      }
+      await host.call("closeCanceled");
+      return;
+    }
+    await host.call("quit");
+  } finally { app.quitting = false; document.body.inert = false; }
 }
 
 export { el };

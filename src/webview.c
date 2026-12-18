@@ -170,9 +170,9 @@ static HRESULT STDMETHODCALLTYPE OnAcceleratorKey(void *self, ICoreWebView2Contr
                 PostMessageW(g.hwnd, WM_CLOSE, 0, 0);
                 return S_OK;
             }
-            if (!shift && key >= 'A' && key <= 'Z' && menu_has_mnemonic((wchar_t)key)) {
+            if (!shift && key >= 'A' && key <= 'Z' && !g.fullscreen) {
                 ICoreWebView2AcceleratorKeyPressedEventArgs_put_Handled(args, TRUE);
-                PostMessageW(g.hwnd, WM_SYSCOMMAND, SC_KEYMENU, (LPARAM)(key | 0x20));
+                PostMessageW(g.hwnd, WM_APP_MENUKEY, (WPARAM)(key | 0x20), 0);
                 return S_OK;
             }
             if (!shift && key == VK_SPACE) {
@@ -183,14 +183,14 @@ static HRESULT STDMETHODCALLTYPE OnAcceleratorKey(void *self, ICoreWebView2Contr
         }
         if (kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN && key == VK_F10 && !shift && !ctrl) {
             ICoreWebView2AcceleratorKeyPressedEventArgs_put_Handled(args, TRUE);
-            PostMessageW(g.hwnd, WM_SYSCOMMAND, SC_KEYMENU, 0);
+            PostMessageW(g.hwnd, WM_APP_MENUKEY, 0, 0);
             return S_OK;
         }
     } else if (kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_UP || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP) {
-        if (key == VK_MENU && altAlone && g.menu && !g.fullscreen) {
+        if (key == VK_MENU && altAlone && !g.fullscreen) {
             altAlone = FALSE;
             ICoreWebView2AcceleratorKeyPressedEventArgs_put_Handled(args, TRUE);
-            PostMessageW(g.hwnd, WM_SYSCOMMAND, SC_KEYMENU, 0);
+            PostMessageW(g.hwnd, WM_APP_MENUKEY, 0, 0);
         }
     }
     return S_OK;

@@ -74,6 +74,7 @@ static cJSON *startup_info(void)
     cJSON_AddStringToObject(o, "temp", tu);
     free(tu);
     cJSON_AddNumberToObject(o, "zoom", webview_get_zoom());
+    cJSON_AddBoolToObject(o, "maximized", IsZoomed(g.hwnd));
     /* Lingua di Windows, per il correttore e le date */
     wchar_t loc[LOCALE_NAME_MAX_LENGTH];
     if (GetUserDefaultLocaleName(loc, LOCALE_NAME_MAX_LENGTH)) {
@@ -98,6 +99,13 @@ static void native_command(const char *cmd, const cJSON *msg)
     else if (strcmp(cmd, "zoomOut") == 0) webview_set_zoom(webview_get_zoom() / 1.1);
     else if (strcmp(cmd, "zoomReset") == 0) webview_set_zoom(1.0);
     else if (strcmp(cmd, "minimize") == 0) ShowWindow(g.hwnd, SW_MINIMIZE);
+    else if (strcmp(cmd, "maximize") == 0 && !g.fullscreen) ShowWindow(g.hwnd, IsZoomed(g.hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+    else if (strcmp(cmd, "close") == 0) PostMessageW(g.hwnd, WM_CLOSE, 0, 0);
+    else if (strcmp(cmd, "dragWindow") == 0 && !g.fullscreen && GetAsyncKeyState(VK_LBUTTON) < 0) {
+        POINT pt; GetCursorPos(&pt);
+        ReleaseCapture();
+        PostMessageW(g.hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(pt.x, pt.y));
+    }
     else if (strcmp(cmd, "focusWindow") == 0) {
         if (IsIconic(g.hwnd)) ShowWindow(g.hwnd, SW_RESTORE);
         SetForegroundWindow(g.hwnd);
@@ -117,6 +125,24 @@ void bridge_handle(const char *json)
     if (strcmp(t, "ready") == 0) {
         g.pageReady = TRUE;
         reply(id, startup_info());
+    } else if (strcmp(t, "loadSession") == 0 || strcmp(t, "saveSession") == 0) {
+        wchar_t p[MAX_PATH * 2];
+        path_join(p, MAX_PATH * 2, g.dataDir, L"session.json");
+        if (g.secondary) {
+            cJSON *o = cJSON_CreateObject();
+            cJSON_AddStringToObject(o, "error", "Secondary window does not own the recovery file.");
+            reply(id, o);
+        } else if (strcmp(t, "loadSession") == 0) {
+            cJSON *o = fs_read_text(p);
+            int code = json_int(o, "code", 0);
+            if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) {
+                cJSON_Delete(o); o = cJSON_CreateObject();
+            }
+            reply(id, o);
+        } else {
+            const char *text = json_str(m, "text");
+            reply(id, text ? fs_write_session(p, text) : NULL);
+        }
     } else if (strcmp(t, "readFile") == 0) {
         reply(id, path ? fs_read_text(path) : NULL);
     } else if (strcmp(t, "writeFile") == 0) {
@@ -181,11 +207,11 @@ void bridge_handle(const char *json)
         wchar_t *title = json_wstr(m, "title");
         if (title) { SetWindowTextW(g.hwnd, title); free(title); }
         reply(id, ok());
+    } else if (strcmp(t, "openMenu") == 0) {
+        reply(id, menu_popup(cJSON_GetObjectItemCaseSensitive(m, "menu"),
+            json_int(m, "index", 0), json_int(m, "x", 0), json_int(m, "y", 0)));
     } else if (strcmp(t, "setMenu") == 0) {
-        const cJSON *def = cJSON_GetObjectItemCaseSensitive(m, "menu");
-        menu_build_from_json(def);
-        char *s = cJSON_PrintUnformatted(def);
-        if (s) { menu_save_cache(s); free(s); }
+        /* Legacy command retained for older test clients. Menus are now built on demand. */
         reply(id, ok());
     } else if (strcmp(t, "setChrome") == 0) {
         /* colori della cornice: barra del titolo, menu, sfondo iniziale */
@@ -206,6 +232,7 @@ void bridge_handle(const char *json)
         if (cmd) native_command(cmd, m);
         cJSON *o = ok();
         cJSON_AddBoolToObject(o, "fullscreen", g.fullscreen);
+        cJSON_AddBoolToObject(o, "maximized", IsZoomed(g.hwnd));
         cJSON_AddBoolToObject(o, "topmost", g.topmost);
         cJSON_AddNumberToObject(o, "zoom", webview_get_zoom());
         reply(id, o);

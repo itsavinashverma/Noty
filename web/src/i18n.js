@@ -43,7 +43,7 @@ export const getLanguage = () => lang;
 export const getLocale = () => LANGUAGES.find((l) => l.code === lang).locale;
 
 export function t(text, ...args) {
-  const s = dict[text] ?? text;
+  const s = (dict[text] ?? text).replace(/MDFlash/g, "Noty");
   return args.length ? s.replace(/\{(\d+)\}/g, (m, i) => (args[i] !== undefined ? String(args[i]) : m)) : s;
 }
 

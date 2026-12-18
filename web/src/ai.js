@@ -117,6 +117,7 @@ function handleLine(line, id) {
 }
 
 export function initAi() {
+  if (panel) return;
   panel = $("#ai-panel");
   modelSel = el("select", { class: "input", "aria-label": t("Modello Ollama"), onchange: () => setPref("ollamaModel", modelSel.value) });
   status = el("div", { class: "ai-status" });
@@ -173,6 +174,7 @@ export function initAi() {
 
 let loadPromise = null;
 export function toggleAi(force) {
+  if (!panel) { if (force === false) return; initAi(); }
   const show = force ?? panel.hidden;
   panel.hidden = !show;
   document.body.classList.toggle("ai-open", show);

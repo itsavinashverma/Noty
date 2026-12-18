@@ -317,11 +317,9 @@ export function menuDefinition() {
   ];
 }
 
-let menuTimer;
-export function refreshMenu() {
-  clearTimeout(menuTimer);
-  menuTimer = setTimeout(() => host.call("setMenu", { menu: menuDefinition() }), 80);
-}
+// Menu state is read lazily when opened, rather than building and sending
+// the full native menu on every document edit.
+export function refreshMenu() {}
 
 /* ---------- azioni di supporto ---------- */
 const nativeState = { fullscreen: false, topmost: false };
@@ -457,7 +455,7 @@ export async function changeLanguage(code) {
   if (getPrefs().language === code) return;
   setPref("language", code);
   const { saveSession } = await import("./app.js");
-  saveSession.flush();
+  if (!(await saveSession.flush())) return;
   await host.call("setLanguage", { lang: code });
   location.reload();
 }

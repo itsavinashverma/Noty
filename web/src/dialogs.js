@@ -154,7 +154,7 @@ export function preferences({ userThemes, applyTheme }) {
       field(t("Cartella delle immagini (relativa al documento)"), text("imageFolder", "assets")),
     ]],
     [t("Versioni"), [
-      check("versionsEnabled", t("Conserva una copia a ogni salvataggio"), t("Le copie stanno in {0} e si recuperano da File > Cronologia delle versioni.", "%APPDATA%\\MDFlash\\versions")),
+      check("versionsEnabled", t("Conserva una copia a ogni salvataggio"), t("Le copie stanno in {0} e si recuperano da File > Cronologia delle versioni.", "%APPDATA%\\Noty\\versions")),
       field(t("Copie da conservare per documento"), number("versionsKeep", 5, 500)),
     ]],
     ["PDF", [
@@ -265,13 +265,13 @@ export async function versionHistory(doc) {
 export function about() {
   const body = el("div", { class: "about" },
     el("div", { class: "about-logo", html: `<img src="icon.svg" alt="" width="72" height="72">` }),
-    el("h3", { text: "MDFlash " + (app.info.version || "") }),
+    el("h3", { text: "Noty " + (app.info.version || "") }),
     el("p", { text: t("Editor Markdown per Windows: si scrive e si vede subito il risultato, senza simboli in mezzo.") }),
-    el("p", { class: "author" }, "© 2026 Elecktra Studio · " + t("Autore:") + " ShinRalexis"),
+    el("p", { class: "author" }, "Based on MDFlash · © 2026 Elecktra Studio · " + t("Autore:") + " ShinRalexis"),
     el("div", { class: "about-links" },
       el("button", { class: "btn link-github", html: ICONS.github + "<span>GitHub</span>", title: "https://github.com/ShinRalexis", onclick: () => host.call("openExternal", { url: "https://github.com/ShinRalexis" }) }),
       el("button", { class: "btn link-liberapay", html: ICONS.liberapay + "<span>Liberapay</span>", title: "https://liberapay.com/MetaDarko", onclick: () => host.call("openExternal", { url: "https://liberapay.com/MetaDarko" }) })),
-    el("p", { class: "muted small", text: t("Se MDFlash ti è utile, puoi sostenerne lo sviluppo su Liberapay.") }),
+    el("p", { class: "muted small", text: "Support the original MDFlash project on Liberapay." }),
     el("p", { class: "muted", text: t("Programma in C (Win32) con il motore WebView2 di Microsoft Edge. Editor basato su Milkdown e CodeMirror; formule con KaTeX; diagrammi con Mermaid.") }),
     el("p", { class: "muted", text: app.info.pandoc ? t("Pandoc trovato: {0}", app.info.pandoc) : t("Pandoc non installato (serve solo per ODT, EPUB, LaTeX e importazioni).") }),
     el("p", { class: "muted", text: t("Licenza MIT.") }));

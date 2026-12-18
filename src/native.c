@@ -1,4 +1,4 @@
-/* MDFlash: funzioni native di Windows chiamate dalla pagina. */
+/* Noty: funzioni native di Windows chiamate dalla pagina. */
 #include "app.h"
 #include <shobjidl.h>
 #include <winhttp.h>
@@ -72,7 +72,7 @@ void native_toggle_fullscreen(void)
     } else {
         g.fullscreen = FALSE;
         SetWindowLongPtrW(g.hwnd, GWL_STYLE, g.prevStyle);
-        SetMenu(g.hwnd, g.menu);
+        SetMenu(g.hwnd, NULL);
         SetWindowPlacement(g.hwnd, &g.prevPlacement);
         SetWindowPos(g.hwnd, NULL, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
@@ -558,7 +558,7 @@ static DWORD WINAPI http_thread(LPVOID p)
     uc.lpszExtraInfo = extra; uc.dwExtraInfoLength = 1024;
     if (!WinHttpCrackUrl(job->url, 0, 0, &uc)) { json_add_tr(data, "error", S_BAD_URL); goto done; }
     wcsncat(path, extra, 2047 - wcslen(path));
-    ses = WinHttpOpen(L"MDFlash/" APP_VERSION_W, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
+    ses = WinHttpOpen(L"Noty/" APP_VERSION_W, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
     if (!ses) goto fail;
     WinHttpSetTimeouts(ses, 5000, 10000, 30000, 600000);
     con = WinHttpConnect(ses, host, uc.nPort, 0);
@@ -722,26 +722,26 @@ cJSON *native_register_association(void)
     _snwprintf(icon, MAX_PATH + 8, L"\"%s\",1", exe);
     cmd[MAX_PATH + 15] = 0; icon[MAX_PATH + 7] = 0;
 
-    reg_str(L"Software\\Classes\\MDFlash.md", NULL, tr(S_DOC_TYPE));
-    reg_str(L"Software\\Classes\\MDFlash.md\\DefaultIcon", NULL, icon);
-    reg_str(L"Software\\Classes\\MDFlash.md\\shell\\open\\command", NULL, cmd);
+    reg_str(L"Software\\Classes\\Noty.md", NULL, tr(S_DOC_TYPE));
+    reg_str(L"Software\\Classes\\Noty.md\\DefaultIcon", NULL, icon);
+    reg_str(L"Software\\Classes\\Noty.md\\shell\\open\\command", NULL, cmd);
     static const wchar_t *exts[] = { L".md", L".markdown", L".mdown", L".mkd", L".mkdn", NULL };
     for (int i = 0; exts[i]; i++) {
         wchar_t k[128];
         _snwprintf(k, 128, L"Software\\Classes\\%s\\OpenWithProgids", exts[i]);
-        reg_str(k, L"MDFlash.md", L"");
-        reg_str(L"Software\\MDFlash\\Capabilities\\FileAssociations", exts[i], L"MDFlash.md");
-        reg_str(L"Software\\Classes\\Applications\\MDFlash.exe\\SupportedTypes", exts[i], L"");
+        reg_str(k, L"Noty.md", L"");
+        reg_str(L"Software\\Noty\\Capabilities\\FileAssociations", exts[i], L"Noty.md");
+        reg_str(L"Software\\Classes\\Applications\\Noty.exe\\SupportedTypes", exts[i], L"");
     }
-    reg_str(L"Software\\Classes\\Applications\\MDFlash.exe", L"FriendlyAppName", L"MDFlash");
-    reg_str(L"Software\\Classes\\Applications\\MDFlash.exe\\shell\\open\\command", NULL, cmd);
-    reg_str(L"Software\\MDFlash\\Capabilities", L"ApplicationName", L"MDFlash");
-    reg_str(L"Software\\MDFlash\\Capabilities", L"ApplicationDescription", tr(S_APP_DESC));
-    reg_str(L"Software\\RegisteredApplications", L"MDFlash", L"Software\\MDFlash\\Capabilities");
+    reg_str(L"Software\\Classes\\Applications\\Noty.exe", L"FriendlyAppName", L"Noty");
+    reg_str(L"Software\\Classes\\Applications\\Noty.exe\\shell\\open\\command", NULL, cmd);
+    reg_str(L"Software\\Noty\\Capabilities", L"ApplicationName", L"Noty");
+    reg_str(L"Software\\Noty\\Capabilities", L"ApplicationDescription", tr(S_APP_DESC));
+    reg_str(L"Software\\RegisteredApplications", L"Noty", L"Software\\Noty\\Capabilities");
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
     /* Windows 10/11 non permettono di imporsi come predefiniti: si apre la
      * pagina delle Impostazioni già sul programma, l'utente conferma lì. */
-    ShellExecuteW(g.hwnd, L"open", L"ms-settings:defaultapps?registeredAppUser=MDFlash", NULL, NULL, SW_SHOWNORMAL);
+    ShellExecuteW(g.hwnd, L"open", L"ms-settings:defaultapps?registeredAppUser=Noty", NULL, NULL, SW_SHOWNORMAL);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddBoolToObject(o, "ok", 1);
     return o;

@@ -216,7 +216,7 @@ export async function createWysiwyg(root, markdown, opts) {
   let baseline = view().state.doc;
 
   // Ctrl+clic su un collegamento lo apre (come in Typora)
-  root.addEventListener("click", (e) => {
+  const linkClick = (e) => {
     const a = e.target.closest && e.target.closest("a[href], a.wikilink");
     if (a && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -224,7 +224,8 @@ export async function createWysiwyg(root, markdown, opts) {
       if (a.classList.contains("wikilink")) opts.openWikiLink && opts.openWikiLink(a.textContent);
       else opts.openLink && opts.openLink(a.getAttribute("href"));
     }
-  }, true);
+  };
+  root.addEventListener("click", linkClick, true);
 
   const api = {
     kind: "wysiwyg",
@@ -242,7 +243,7 @@ export async function createWysiwyg(root, markdown, opts) {
     markClean() { baseline = view().state.doc; },
     isDirty: () => !view().state.doc.eq(baseline),
     focus() { try { view().focus(); } catch { /* non ancora montato */ } },
-    destroy: () => crepe.destroy(),
+    destroy: () => { root.removeEventListener("click", linkClick, true); return crepe.destroy(); },
     setReadonly: (ro) => crepe.setReadonly(ro),
 
     outline() {

@@ -130,9 +130,10 @@ static BOOL write_all(const wchar_t *path, const void *data, size_t len, DWORD *
     while (done < len) {
         DWORD chunk = (DWORD)((len - done) > 0x10000000 ? 0x10000000 : (len - done));
         if (!WriteFile(h, (const char *)data + done, chunk, &put, NULL)) { ok = FALSE; *err = GetLastError(); break; }
+        if (!put) { ok = FALSE; *err = ERROR_WRITE_FAULT; break; }
         done += put;
     }
-    if (ok) FlushFileBuffers(h);
+    if (ok && !FlushFileBuffers(h)) { ok = FALSE; *err = GetLastError(); }
     CloseHandle(h);
     return ok;
 }
@@ -156,6 +157,24 @@ static BOOL write_atomic(const wchar_t *path, const void *data, size_t len, DWOR
     *err = GetLastError();
     DeleteFileW(tmp);
     return write_all(path, data, len, err);
+}
+
+/* Recovery data must never fall back to truncating an existing snapshot. */
+cJSON *fs_write_session(const wchar_t *path, const char *text)
+{
+    size_t len = strlen(text);
+    if (len > 64u * 1024u * 1024u) return error_obj(ERROR_FILE_TOO_LARGE);
+    wchar_t tmp[MAX_PATH * 2];
+    _snwprintf(tmp, MAX_PATH * 2, L"%s.tmp", path);
+    tmp[MAX_PATH * 2 - 1] = 0;
+    DWORD err = 0;
+    if (!write_all(tmp, text, len, &err)) { DeleteFileW(tmp); return error_obj(err); }
+    if (!MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        err = GetLastError(); DeleteFileW(tmp); return error_obj(err);
+    }
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddBoolToObject(r, "ok", TRUE);
+    return r;
 }
 
 cJSON *fs_write_text(const wchar_t *path, const char *utf8, const char *encoding, BOOL bom, const char *eol)

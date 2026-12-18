@@ -50,7 +50,7 @@ export function initTabs(run) {
           { label: t("Mostra in Esplora risorse"), disabled: !d.path, action: () => host.call("showInFolder", { path: d.path }) },
           { label: t("Apri in una nuova finestra"), disabled: !d.path, action: () => host.call("newWindow", { path: d.path }) },
           "-",
-          { label: t("Cronologia delle versioni…"), disabled: !d.path, action: () => { activate(d); run("file.history"); } },
+          { label: t("Cronologia delle versioni…"), disabled: !d.path, action: async () => { await activate(d); run("file.history"); } },
         ], e.clientX, e.clientY);
       });
       tab.addEventListener("dragstart", (e) => { dragIndex = i; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/x-mdflash-tab", String(i)); });
