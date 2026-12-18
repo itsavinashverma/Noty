@@ -1,4 +1,4 @@
-/* MDFlash: dichiarazioni comuni del programma host (Win32 + WebView2). */
+/* Noty: dichiarazioni comuni del programma host (Win32 + WebView2). */
 #ifndef MDFLASH_APP_H
 #define MDFLASH_APP_H
 
@@ -32,18 +32,19 @@
 #include "WebView2.h"
 #include "vendor/cJSON.h"
 
-#define APP_NAME        L"MDFlash"
-#define APP_VERSION     "2.0.0"
-#define APP_VERSION_W   L"2.0.0"
-#define APP_CLASS       L"MDFlashMainWindow"
-#define APP_HOST        L"app.mdflash.example"
-#define DRIVE_HOST_FMT  L"%c.drive.mdflash.example"
-#define REG_KEY         L"Software\\MDFlash"
+#define APP_NAME        L"Noty"
+#define APP_VERSION     "0.12.0"
+#define APP_VERSION_W   L"0.12.0"
+#define APP_CLASS       L"NotyMainWindow"
+#define APP_HOST        L"app.noty.example"
+#define DRIVE_HOST_FMT  L"%c.drive.noty.example"
+#define REG_KEY         L"Software\\Noty"
 
 /* Messaggi privati della finestra principale. */
 #define WM_APP_WEBMSG     (WM_APP + 1)  /* lParam: char* JSON (UTF-8), da liberare */
 #define WM_APP_POSTJSON   (WM_APP + 2)  /* lParam: char* JSON da inoltrare alla pagina */
 #define WM_APP_WEBVIEW_OK (WM_APP + 3)
+#define WM_APP_MENUKEY    (WM_APP + 4)
 
 /* ---------- Stato globale ---------- */
 typedef struct AppState {
@@ -62,8 +63,8 @@ typedef struct AppState {
     DWORD closeRequestedAt;   /* GetTickCount del primo WM_CLOSE non ancora confermato */
     COLORREF bgColor;
     wchar_t exeDir[MAX_PATH];
-    wchar_t dataDir[MAX_PATH];     /* %LOCALAPPDATA%\MDFlash */
-    wchar_t roamingDir[MAX_PATH];  /* %APPDATA%\MDFlash (temi, versioni) */
+    wchar_t dataDir[MAX_PATH];     /* %LOCALAPPDATA%\Noty */
+    wchar_t roamingDir[MAX_PATH];  /* %APPDATA%\Noty (temi, versioni) */
     cJSON *pendingFiles;           /* file da aprire prima che la pagina sia pronta */
     BOOL secondary;                /* aperta con "Nuova finestra": niente sessione */
 } AppState;
@@ -87,6 +88,7 @@ unsigned long long filetime_to_ms(const FILETIME *ft);
 char *last_error_utf8(DWORD err);               /* malloc */
 
 /* ---------- fsops.c ---------- */
+cJSON *fs_write_session(const wchar_t *path, const char *text);
 cJSON *fs_read_text(const wchar_t *path);       /* {text, encoding, bom, eol, mtime} o {error} */
 cJSON *fs_write_text(const wchar_t *path, const char *utf8, const char *encoding, BOOL bom, const char *eol);
 cJSON *fs_write_binary(const wchar_t *path, const unsigned char *data, size_t len);
@@ -123,6 +125,7 @@ void bridge_open_files_now(cJSON *files);
 
 /* ---------- menu.c ---------- */
 void menu_build_from_json(const cJSON *def);
+cJSON *menu_popup(const cJSON *def, int index, int x, int y);
 const char *menu_command_for_id(UINT id);
 void menu_load_cached(void);
 void menu_save_cache(const char *json);

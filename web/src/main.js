@@ -12,8 +12,8 @@ import {
 import { getPrefs, onPrefChange, $, el, basename, extname, stripExt } from "./util.js";
 import { initTabs, initStatusBar, initFindBar } from "./ui-main.js";
 import { initSidebar } from "./sidebar.js";
-import { initAi } from "./ai.js";
-import { commands, run, installKeys, refreshMenu, applyModes, setUi, setSidebar } from "./commands.js";
+import { initChrome } from "./chrome.js";
+import { commands, run, installKeys, refreshMenu, applyModes, setUi, setSidebar, menuDefinition } from "./commands.js";
 import { applyTheme, loadUserThemes, setSystemDark } from "./themes.js";
 import { anyModalOpen, ICONS } from "./ui-base.js";
 import { t, resolveLanguage, getLanguage } from "./i18n.js";
@@ -32,11 +32,11 @@ async function start() {
   setSystemDark(info.systemDark);
   applyTheme();
 
+  initChrome(menuDefinition, run, info);
   initTabs(run);
   const statusBar = initStatusBar(run);
   const findBar = initFindBar();
   const sidebar = initSidebar();
-  initAi();
   setUi({ findBar, statusBar, sidebar });
   installKeys();
   applyModes();
@@ -61,7 +61,7 @@ async function start() {
   else if (!restored) await newDoc("");
   document.body.classList.toggle("no-docs", app.docs.length === 0);
 
-  setInterval(() => { if (document.visibilityState === "visible") checkExternalChanges(); }, 4000);
+  setInterval(() => { if (document.visibilityState === "visible") checkExternalChanges(); }, 15000);
   installDragDrop();
   installPaste();
   refreshMenu();
@@ -76,7 +76,7 @@ function buildEmptyState() {
     const recent = app.recent.slice(0, 8);
     box.replaceChildren(el("div", { class: "empty-inner" },
       el("img", { src: "icon.svg", alt: "", width: 64, height: 64, class: "empty-logo" }),
-      el("h1", { text: "MDFlash" }),
+      el("h1", { text: "Noty" }),
       el("div", { class: "empty-actions" },
         el("button", { class: "btn primary", onclick: () => run("file.new") }, t("Nuovo documento") + " ", el("kbd", { text: "Ctrl+N" })),
         el("button", { class: "btn", onclick: () => run("file.open") }, t("Apri…") + " ", el("kbd", { text: "Ctrl+O" })),
@@ -86,7 +86,7 @@ function buildEmptyState() {
         ...recent.map((p) => el("button", { class: "recent-item", title: p, onclick: () => openPath(p) },
           el("span", { class: "tree-icon", html: ICONS.file }), el("span", { class: "name", text: stripExt(basename(p)) }), el("span", { class: "path", text: p })))) : null,
       el("div", { class: "empty-foot" },
-        el("span", { text: "Elecktra Studio" }),
+        el("span", { text: "Based on MDFlash · Elecktra Studio" }),
         el("button", { class: "foot-link", html: ICONS.github + "<span>GitHub</span>", onclick: () => host.call("openExternal", { url: "https://github.com/ShinRalexis" }) }),
         el("button", { class: "foot-link", html: ICONS.liberapay + "<span>Liberapay</span>", onclick: () => host.call("openExternal", { url: "https://liberapay.com/MetaDarko" }) }))));
   };

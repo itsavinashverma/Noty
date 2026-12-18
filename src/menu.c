@@ -97,9 +97,29 @@ void menu_build_from_json(const cJSON *def)
     mnemonics[m] = 0;
     HMENU old = g.menu;
     g.menu = bar;
-    if (!g.fullscreen) SetMenu(g.hwnd, bar);
+    /* The WebView owns the top-level menu strip below its tabs. */
     if (old) DestroyMenu(old);
     DrawMenuBar(g.hwnd);
+}
+
+cJSON *menu_popup(const cJSON *def, int index, int x, int y)
+{
+    static BOOL tracking = FALSE;
+    cJSON *out = cJSON_CreateObject();
+    if (tracking || !cJSON_IsArray(def)) return out;
+    tracking = TRUE;
+    menu_build_from_json(def);
+    HMENU popup = GetSubMenu(g.menu, index);
+    if (popup) {
+        POINT pt = { x, y };
+        ClientToScreen(g.hwnd, &pt);
+        UINT id = TrackPopupMenuEx(popup, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN |
+                                   TPM_TOPALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, g.hwnd, NULL);
+        const char *cmd = menu_command_for_id(id);
+        if (cmd && *cmd) cJSON_AddStringToObject(out, "cmd", cmd);
+    }
+    tracking = FALSE;
+    return out;
 }
 
 void menu_save_cache(const char *json)

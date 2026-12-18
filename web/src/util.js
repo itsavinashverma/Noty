@@ -38,12 +38,12 @@ export function relativePath(fromDir, to) {
 }
 
 // Indirizzo con cui la pagina vede un file locale: ogni unità ha il suo nome
-// virtuale (lo crea il programma C), es. C:\a b.png -> https://c.drive.mdflash.example/a%20b.png
+// virtuale (lo crea il programma C), es. C:\a b.png -> https://c.drive.noty.example/a%20b.png
 export function localFileUrl(absPath) {
   const m = /^([a-zA-Z]):[\\/](.*)$/.exec(absPath);
   if (!m) return absPath;
   const rest = m[2].split(/[\\/]/).map(encodeURIComponent).join("/");
-  return `https://${m[1].toLowerCase()}.drive.mdflash.example/${rest}`;
+  return `https://${m[1].toLowerCase()}.drive.noty.example/${rest}`;
 }
 
 // Converte un src di immagine del Markdown nell'indirizzo da mostrare.

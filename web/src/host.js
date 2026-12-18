@@ -123,6 +123,14 @@ async function mock(msg) {
       return { text: "" };
     case "listThemes":
       return { dir: "C:\\mock\\themes", themes: [] };
+    case "loadSession": {
+      try { return { text: localStorage.getItem("noty.test.session") }; }
+      catch (e) { return { error: e.message }; }
+    }
+    case "saveSession": {
+      try { localStorage.setItem("noty.test.session", msg.text); return { ok: true }; }
+      catch (e) { return { error: e.message }; }
+    }
     case "native":
       return { ok: true, fullscreen: false, topmost: false, zoom: 1 };
     default:

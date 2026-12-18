@@ -1,4 +1,4 @@
-/* MDFlash: punto di ingresso e finestra principale. */
+/* Noty: punto di ingresso e finestra principale. */
 #include "app.h"
 
 AppState g;
@@ -72,7 +72,18 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     switch (msg) {
     case WM_SIZE:
         webview_resize();
+        if (g.pageReady && wp != SIZE_MINIMIZED) {
+            cJSON *d = cJSON_CreateObject();
+            cJSON_AddBoolToObject(d, "maximized", IsZoomed(hwnd));
+            webview_post_event("windowState", d);
+        }
         return 0;
+    case WM_APP_MENUKEY: {
+        cJSON *d = cJSON_CreateObject();
+        cJSON_AddNumberToObject(d, "key", (int)wp);
+        webview_post_event("menuKey", d);
+        return 0;
+    }
     case WM_MOVE:
     case WM_MOVING:
         if (g.controller) ICoreWebView2Controller_NotifyParentWindowPositionChanged(g.controller);
@@ -82,6 +93,17 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         UINT dpi = GetDpiForWindow(hwnd);
         mm->ptMinTrackSize.x = MulDiv(480, (int)dpi, 96);
         mm->ptMinTrackSize.y = MulDiv(320, (int)dpi, 96);
+        if (!g.fullscreen) {
+            MONITORINFO mi = { sizeof mi };
+            if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi)) {
+                int fx = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                int fy = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                mm->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left - fx;
+                mm->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top - fy;
+                mm->ptMaxSize.x = mi.rcWork.right - mi.rcWork.left + 2 * fx;
+                mm->ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top + 2 * fy;
+            }
+        }
         return 0;
     }
     case WM_DPICHANGED: {
@@ -194,7 +216,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int nCmdSho
     g.secondary = newWindow;
 
     /* Istanza singola: i file aperti da Esplora risorse diventano schede */
-    HANDLE mutex = CreateMutexW(NULL, FALSE, L"Local\\MDFlash.SingleInstance");
+    HANDLE mutex = CreateMutexW(NULL, FALSE, L"Local\\Noty.SingleInstance");
     if (!newWindow && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (forward_to_running(argc, argv)) { LocalFree(argv); return 0; }
     }
@@ -203,7 +225,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int nCmdSho
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX icc = { sizeof icc, ICC_STANDARD_CLASSES };
     InitCommonControlsEx(&icc);
-    SetCurrentProcessExplicitAppUserModelID(L"MDFlash.Editor");
+    SetCurrentProcessExplicitAppUserModelID(L"Noty.Editor");
 
     g.hinst = hInst;
     GetModuleFileNameW(NULL, g.exeDir, MAX_PATH);
@@ -219,9 +241,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int nCmdSho
         path_join(g.roamingDir, MAX_PATH, g.exeDir, L"data\\roaming");
     } else {
         SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, base);
-        path_join(g.dataDir, MAX_PATH, base, L"MDFlash");
+        path_join(g.dataDir, MAX_PATH, base, L"Noty");
         SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, base);
-        path_join(g.roamingDir, MAX_PATH, base, L"MDFlash");
+        path_join(g.roamingDir, MAX_PATH, base, L"Noty");
     }
     ensure_dir(g.dataDir);
     ensure_dir(g.roamingDir);
@@ -245,12 +267,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int nCmdSho
     RegisterClassExW(&wc);
 
     UINT dpi = GetDpiForSystem();
-    g.hwnd = CreateWindowExW(0, APP_CLASS, APP_NAME, WS_OVERLAPPEDWINDOW,
+    g.hwnd = CreateWindowExW(0, APP_CLASS, APP_NAME, WS_OVERLAPPEDWINDOW & ~WS_CAPTION,
                              CW_USEDEFAULT, CW_USEDEFAULT, MulDiv(1180, (int)dpi, 96), MulDiv(800, (int)dpi, 96),
                              NULL, NULL, hInst, NULL);
     if (!g.hwnd) return 1;
 
-    menu_load_cached();
     menu_set_dark(g.darkChrome);
     native_set_dark_titlebar(g.darkChrome);
     native_load_placement(nCmdShow);

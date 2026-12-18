@@ -1,6 +1,6 @@
-// Collaudo del programma vero (MDFlash.exe) tramite la porta di debug di WebView2.
+// Collaudo del programma vero (Noty.exe) tramite la porta di debug di WebView2.
 // Avviare prima:  set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333
-//                 build\MDFlash.exe
+//                 build\Noty.exe
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -43,7 +43,7 @@ ok(st.title === "prova.md", "titolo della scheda: " + st.title);
 ok(st.eol === "crlf", "fine riga CRLF riconosciuto");
 ok(!st.dirty, "appena aperto non risulta modificato");
 ok(st.wiki, "il wikilink [[Altra nota]] è un collegamento");
-ok(st.img.startsWith("https://c.drive.mdflash.example/tmp/mdflash-e2e/assets/mare.png"), "immagine relativa risolta: " + st.img);
+ok(st.img.startsWith("https://c.drive.noty.example/tmp/mdflash-e2e/assets/mare.png"), "immagine relativa risolta: " + st.img);
 const imgLoaded = await ev(() => { const i = document.querySelector(".doc-view.active .milkdown-image-block img"); return i && i.complete && i.naturalWidth; });
 ok(imgLoaded === 2, "l'immagine locale si vede davvero (larghezza " + imgLoaded + ")");
 
@@ -61,7 +61,7 @@ ok(saved.includes("# Titolo principale modificato"), "Ctrl+S scrive il file");
 ok(saved.includes("\r\n") && !/[^\r]\n/.test(saved), "il file resta con fine riga CRLF");
 ok(saved.includes("[[Altra nota]]") && saved.includes("![Foto del mare](assets/mare.png)"), "wikilink e testo alternativo intatti");
 ok(saved.startsWith("---\r\ntitle: Prova di fedeltà"), "front matter intatto");
-const verDir = path.join(process.env.APPDATA, "MDFlash", "versions");
+const verDir = path.join(process.env.APPDATA, "Noty", "versions");
 const verFound = fs.existsSync(verDir) && fs.readdirSync(verDir).some((d) => fs.readFileSync(path.join(verDir, d, "source.txt"), "utf8").toLowerCase() === (T + "\\prova.md").toLowerCase());
 ok(verFound, "copia nella cronologia delle versioni");
 st = await ev(() => window.__mdflash.app.active.isDirty());
@@ -120,7 +120,7 @@ ok(st === "Altra nota.md", "Ctrl+clic sul wikilink apre la nota nella sottocarte
 
 console.log("\n[seconda istanza]");
 const before = await ev(() => window.__mdflash.app.docs.length);
-spawn(path.join(ROOT, "build/MDFlash.exe"), [T + "\\seconda.md"], { detached: true, stdio: "ignore" }).unref();
+spawn(path.join(ROOT, "build/Noty.exe"), [T + "\\seconda.md"], { detached: true, stdio: "ignore" }).unref();
 await sleep(2500);
 st = await ev(() => ({ n: window.__mdflash.app.docs.length, t: window.__mdflash.app.active.title }));
 ok(st.n === before + 1 && st.t === "seconda.md", "doppio clic su un altro .md lo apre come nuova scheda (" + st.n + " schede)");
@@ -139,7 +139,7 @@ await ev(async () => {
   app.recent = app.recent.filter((p) => !p.toLowerCase().includes("mdflash-e2e"));
   localStorage.setItem("mdflash.recent", JSON.stringify(app.recent));
 });
-const verRoot = path.join(process.env.APPDATA, "MDFlash", "versions");
+const verRoot = path.join(process.env.APPDATA, "Noty", "versions");
 for (const d of fs.existsSync(verRoot) ? fs.readdirSync(verRoot) : []) {
   const s = path.join(verRoot, d, "source.txt");
   if (fs.existsSync(s) && fs.readFileSync(s, "utf8").toLowerCase().includes("mdflash-e2e")) fs.rmSync(path.join(verRoot, d), { recursive: true });
